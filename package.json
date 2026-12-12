@@ -13,7 +13,9 @@
     "hono": "^5.0.1"
   },
   "devDependencies": {
+    "@ai-sdk/openai": "^4.0.133",
     "@types/node": "^26.6.12",
+    "ai": "^7.1.4",
     "openai": "^7.72.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
