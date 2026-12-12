@@ -49,7 +49,30 @@ test("streamText streams text", async () => {
     prompt: "Hello",
   });
   const deltas = await Array.fromAsync(result.textStream);
+  const usage = await result.usage;
   expect(deltas.join("")).not.toBe("");
+  expect(usage.inputTokens).toBeGreaterThan(0);
+  expect(usage.outputTokens).toBeGreaterThan(0);
+});
+
+test("stream_options include_usage adds a last chunk with usage", async () => {
+  const client = new OpenAI({
+    apiKey: "x",
+    defaultHeaders: { "x-mock-speed": "10000", "x-mock-length": "7" },
+    fetch: async (input, init) => app.request(input, init),
+  });
+  const stream = await client.chat.completions.create({
+    model: "lorem",
+    messages: [{ role: "user", content: "Hello" }],
+    stream: true,
+    stream_options: { include_usage: true },
+  });
+  const chunks = await Array.fromAsync(stream);
+  expect(chunks.slice(0, -1).every((chunk) => chunk.usage === null)).toBe(true);
+  expect(chunks.at(-1)).toMatchObject({
+    choices: [],
+    usage: { prompt_tokens: expect.any(Number), completion_tokens: 7 },
+  });
 });
 
 test("chat.completions.create returns a tool call", async () => {

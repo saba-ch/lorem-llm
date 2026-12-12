@@ -58,11 +58,13 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
   }
   const id = `chatcmpl-${crypto.randomUUID()}`;
   const created = Math.floor(Date.now() / 1000);
+  const include_usage = body.stream_options?.include_usage;
   const chunk = {
     id,
     object: "chat.completion.chunk",
     created,
     model: body.model,
+    usage: include_usage ? null : undefined,
   } satisfies Omit<ChatCompletionChunk, "choices">;
   const prompt_tokens = Math.ceil(JSON.stringify(body.messages).length / 4);
   if ("toolCall" in result) {
@@ -72,6 +74,12 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
       type: "function",
       function: { name, arguments: JSON.stringify(input) },
     } satisfies ChatCompletionMessageToolCall;
+    const completion_tokens = Math.ceil(tool_call.function.arguments.length / 4);
+    const usage = {
+      prompt_tokens,
+      completion_tokens,
+      total_tokens: prompt_tokens + completion_tokens,
+    };
     if (body.stream) {
       return streamSSE(c, async (stream) => {
         await stream.writeSSE({
@@ -127,10 +135,18 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
             ],
           } satisfies ChatCompletionChunk),
         });
+        if (include_usage) {
+          await stream.writeSSE({
+            data: JSON.stringify({
+              ...chunk,
+              choices: [],
+              usage,
+            } satisfies ChatCompletionChunk),
+          });
+        }
         await stream.writeSSE({ data: "[DONE]" });
       });
     }
-    const completion_tokens = Math.ceil(tool_call.function.arguments.length / 4);
     return c.json({
       id,
       object: "chat.completion",
@@ -149,13 +165,15 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
           finish_reason: "tool_calls",
         },
       ],
-      usage: {
-        prompt_tokens,
-        completion_tokens,
-        total_tokens: prompt_tokens + completion_tokens,
-      },
+      usage,
     } satisfies ChatCompletion);
   }
+  const completion_tokens = result.text.split(" ").length;
+  const usage = {
+    prompt_tokens,
+    completion_tokens,
+    total_tokens: prompt_tokens + completion_tokens,
+  };
   if (body.stream) {
     return streamSSE(c, async (stream) => {
       await stream.writeSSE({
@@ -192,10 +210,18 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
           ],
         } satisfies ChatCompletionChunk),
       });
+      if (include_usage) {
+        await stream.writeSSE({
+          data: JSON.stringify({
+            ...chunk,
+            choices: [],
+            usage,
+          } satisfies ChatCompletionChunk),
+        });
+      }
       await stream.writeSSE({ data: "[DONE]" });
     });
   }
-  const completion_tokens = result.text.split(" ").length;
   return c.json({
     id,
     object: "chat.completion",
@@ -209,10 +235,6 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
         finish_reason: "stop",
       },
     ],
-    usage: {
-      prompt_tokens,
-      completion_tokens,
-      total_tokens: prompt_tokens + completion_tokens,
-    },
+    usage,
   } satisfies ChatCompletion);
 });

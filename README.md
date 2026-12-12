@@ -101,6 +101,8 @@ curl http://localhost:4010/v1/messages -H "content-type: application/json" -d '{
 
 A reply is filler text. When the request has tools, a reply is sometimes a call to one of them instead, with arguments generated from the tool's JSON schema. After five tool rounds in the messages the reply is always text, so an agent loop ends.
 
+A stream carries `usage` where each API does; Chat Completions sends it, as a last chunk before `[DONE]`, when the request sets `stream_options: { include_usage: true }`.
+
 ## Knobs
 
 Five knobs shape the replies. Each one is a request header, a command-line flag, a field of the config file and a slider on the page.
