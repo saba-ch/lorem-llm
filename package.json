@@ -1,11 +1,23 @@
 {
   "name": "lorem-llm",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
+  "description": "Lorem ipsum for LLMs: a mock endpoint that speaks the OpenAI and Anthropic wire formats",
   "license": "Apache-2.0",
+  "repository": "github:saba-ch/lorem-llm",
   "type": "module",
+  "bin": {
+    "lorem-llm": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "ui/dist"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
-    "build": "vite build ui",
+    "build": "vite build ui && esbuild src/cli.ts --bundle --platform=node --format=esm --packages=external --banner:js=\"#!/usr/bin/env node\" --outfile=dist/cli.js",
+    "prepack": "pnpm build",
     "start": "tsx src/cli.ts",
     "test": "vitest run"
   },
@@ -23,6 +35,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "ai": "^7.1.4",
+    "esbuild": "^0.28.2",
     "openai": "^7.72.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
