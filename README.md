@@ -32,7 +32,7 @@ On start the command reads `lorem-llm.json` from the folder it is started in, an
 }
 ```
 
-`port` is the port the server listens on. The other fields are the knobs above; the seed is not in the file. A field left out keeps its default. A flag is not written to the file, until a slider on the page is moved: that saves the values in use.
+`port` is the port the server listens on. The other fields are the knobs above; the seed is not in the file. A field left out keeps its default. A flag is not written to the file. Moving a slider on the page saves the values in use, including any set by a flag.
 
 ## Page
 

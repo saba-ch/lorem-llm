@@ -25,7 +25,6 @@ test("POST /config changes the length of the next reply and saves the file", asy
     messages: [{ role: "user", content: "Hello" }],
   });
   const response = await config.request("/config");
-  defaults.length = 40;
   expect(completion.choices[0].message.content?.split(" ")).toHaveLength(7);
   expect(await response.json()).toEqual(values);
   expect(JSON.parse(readFileSync("lorem-llm.json", "utf8"))).toEqual({ port: 4010, ...values });

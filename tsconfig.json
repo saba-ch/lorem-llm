@@ -3,7 +3,7 @@
     "target": "esnext",
     "strict": true,
     "jsx": "react-jsx",
-    "types": ["node", "vite/client"],
+    "types": ["vite/client"],
     "noEmit": true,
     "skipLibCheck": true
   }

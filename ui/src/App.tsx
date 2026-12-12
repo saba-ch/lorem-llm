@@ -6,10 +6,10 @@ const knobs = [
   { name: "delay", meaning: "Milliseconds before the reply starts", min: 0, max: 5000, step: 50 },
   { name: "tools", meaning: "How often a reply is a tool call when the request has tools", min: 0, max: 1, step: 0.05 },
   { name: "errors", meaning: "How often a request fails: a 429, a 500 or a stream cut halfway", min: 0, max: 1, step: 0.05 },
-] as const;
+];
 
 export default function App() {
-  const [config, setConfig] = useState<Record<(typeof knobs)[number]["name"], number>>();
+  const [config, setConfig] = useState<Record<string, number>>();
 
   useEffect(() => {
     fetch("/config")
