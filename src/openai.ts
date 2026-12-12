@@ -10,7 +10,7 @@ import { reply } from "./reply";
 
 export const openai = new Hono().post("/v1/chat/completions", async (c) => {
   const body = await c.req.json<ChatCompletionCreateParams>();
-  const { text, toolCalls } = reply({ messages: body.messages, tools: body.tools });
+  const result = reply({ messages: body.messages, tools: body.tools });
   const id = `chatcmpl-${crypto.randomUUID()}`;
   const created = Math.floor(Date.now() / 1000);
   const chunk = {
@@ -20,8 +20,8 @@ export const openai = new Hono().post("/v1/chat/completions", async (c) => {
     model: body.model,
   } satisfies Omit<ChatCompletionChunk, "choices">;
   const prompt_tokens = Math.ceil(JSON.stringify(body.messages).length / 4);
-  if (toolCalls) {
-    const [{ name, input }] = toolCalls;
+  if (result.toolCall) {
+    const { name, input } = result.toolCall;
     const tool_call = {
       id: `call_${crypto.randomUUID()}`,
       type: "function",
@@ -123,7 +123,7 @@ export const openai = new Hono().post("/v1/chat/completions", async (c) => {
           ],
         } satisfies ChatCompletionChunk),
       });
-      for (const content of text.split(/(?<= )/)) {
+      for (const content of result.text.split(/(?<= )/)) {
         await stream.writeSSE({
           data: JSON.stringify({
             ...chunk,
@@ -144,7 +144,7 @@ export const openai = new Hono().post("/v1/chat/completions", async (c) => {
       await stream.writeSSE({ data: "[DONE]" });
     });
   }
-  const completion_tokens = text.split(" ").length;
+  const completion_tokens = result.text.split(" ").length;
   return c.json({
     id,
     object: "chat.completion",
@@ -153,7 +153,7 @@ export const openai = new Hono().post("/v1/chat/completions", async (c) => {
     choices: [
       {
         index: 0,
-        message: { role: "assistant", content: text, refusal: null },
+        message: { role: "assistant", content: result.text, refusal: null },
         logprobs: null,
         finish_reason: "stop",
       },

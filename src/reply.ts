@@ -22,16 +22,10 @@ export const reply = ({
   );
   if (functions.length > 0 && rounds.length < 5 && Math.random() < 0.5) {
     const tool = functions[Math.floor(Math.random() * functions.length)];
-    return {
-      toolCalls: [
-        {
-          name: tool.function.name,
-          input: generateSync(tool.function.parameters ?? { type: "object" }, {
-            seed: Math.floor(Math.random() * 2 ** 32),
-          }),
-        },
-      ],
-    };
+    const parameters = tool.function.parameters ?? { type: "object" };
+    const seed = Math.floor(Math.random() * 2 ** 32);
+    const input = generateSync(parameters, { seed });
+    return { toolCall: { name: tool.function.name, input } };
   }
   return {
     text: Array.from(
