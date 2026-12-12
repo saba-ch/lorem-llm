@@ -18,10 +18,11 @@ export const anthropic = new Hono().post("/v1/messages", async (c) => {
       typeof message.content !== "string" &&
       message.content.some((block) => block.type === "tool_use"),
   );
-  const result = reply({
-    tools: custom.map((tool) => ({ name: tool.name, schema: tool.input_schema })),
-    rounds: rounds.length,
-  });
+  const schemas = custom.map((tool) => ({
+    name: tool.name,
+    schema: tool.input_schema,
+  }));
+  const result = reply({ tools: schemas, rounds: rounds.length });
   const input_tokens = Math.ceil(JSON.stringify(body.messages).length / 4);
   const message = {
     id: `msg_${crypto.randomUUID()}`,

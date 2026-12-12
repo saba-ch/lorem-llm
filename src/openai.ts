@@ -15,13 +15,11 @@ export const openai = new Hono().post("/v1/chat/completions", async (c) => {
   const rounds = body.messages.filter(
     (message) => message.role === "assistant" && message.tool_calls,
   );
-  const result = reply({
-    tools: functions.map((tool) => ({
-      name: tool.function.name,
-      schema: tool.function.parameters ?? { type: "object" },
-    })),
-    rounds: rounds.length,
-  });
+  const schemas = functions.map((tool) => ({
+    name: tool.function.name,
+    schema: tool.function.parameters ?? { type: "object" },
+  }));
+  const result = reply({ tools: schemas, rounds: rounds.length });
   const id = `chatcmpl-${crypto.randomUUID()}`;
   const created = Math.floor(Date.now() / 1000);
   const chunk = {
