@@ -4,7 +4,7 @@ Lorem ipsum for LLMs: a mock endpoint that speaks the OpenAI and Anthropic wire 
 
 ## Knobs
 
-Each knob is a request header and a flag of the command. A flag sets the default for every request; a header overrides it for that request.
+Each knob is a request header, a flag of the command and a field of the config file. A header wins over a flag, a flag over the config file, the config file over the default.
 
 | Header | Flag | Default | What it does |
 | --- | --- | --- | --- |
@@ -16,3 +16,20 @@ Each knob is a request header and a flag of the command. A flag sets the default
 | `x-mock-seed` | `--seed` | none | The same seed gives the same reply |
 
 After five tool rounds in the messages the reply is always text, so an agent loop ends.
+
+## Config file
+
+On start the command reads `lorem-llm.json` from the folder it is started in, and writes it with the defaults if it is missing:
+
+```json
+{
+  "port": 4010,
+  "speed": 50,
+  "length": 40,
+  "delay": 0,
+  "tools": 0.5,
+  "errors": 0
+}
+```
+
+`port` is the port the server listens on. The other fields are the knobs above; the seed is not in the file. A field left out keeps its default. A flag is not written to the file.
