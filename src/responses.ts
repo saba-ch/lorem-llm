@@ -28,31 +28,33 @@ export const responses = new Hono().post("/v1/responses", knobs, async (c) => {
     stream: body.stream,
     knobs: c.var.knobs,
   });
-  if (result.status === 429) {
-    return c.json(
-      {
-        error: {
-          message: "Rate limit reached for requests",
-          type: "requests",
-          param: null,
-          code: "rate_limit_exceeded",
-        },
-      } satisfies { error: ErrorObject },
-      429,
-    );
-  }
-  if (result.status === 500) {
-    return c.json(
-      {
-        error: {
-          message: "The server had an error while processing your request",
-          type: "server_error",
-          param: null,
-          code: null,
-        },
-      } satisfies { error: ErrorObject },
-      500,
-    );
+  if ("status" in result) {
+    if (result.status === 429) {
+      return c.json(
+        {
+          error: {
+            message: "Rate limit reached for requests",
+            type: "requests",
+            param: null,
+            code: "rate_limit_exceeded",
+          },
+        } satisfies { error: ErrorObject },
+        429,
+      );
+    }
+    if (result.status === 500) {
+      return c.json(
+        {
+          error: {
+            message: "The server had an error while processing your request",
+            type: "server_error",
+            param: null,
+            code: null,
+          },
+        } satisfies { error: ErrorObject },
+        500,
+      );
+    }
   }
   const input_tokens = Math.ceil(JSON.stringify(body.input).length / 4);
   const response = {
@@ -73,7 +75,7 @@ export const responses = new Hono().post("/v1/responses", knobs, async (c) => {
     tools,
     top_p: 1,
   } satisfies Omit<Response, "output_text">;
-  if (result.toolCall) {
+  if ("toolCall" in result) {
     const function_call = {
       type: "function_call",
       id: `fc_${crypto.randomUUID()}`,

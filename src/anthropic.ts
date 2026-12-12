@@ -30,25 +30,27 @@ export const anthropic = new Hono().post("/v1/messages", knobs, async (c) => {
     stream: body.stream,
     knobs: c.var.knobs,
   });
-  if (result.status === 429) {
-    return c.json(
-      {
-        type: "error",
-        error: { type: "rate_limit_error", message: "Rate limit exceeded" },
-        request_id: `req_${crypto.randomUUID()}`,
-      } satisfies ErrorResponse,
-      429,
-    );
-  }
-  if (result.status === 500) {
-    return c.json(
-      {
-        type: "error",
-        error: { type: "api_error", message: "Internal server error" },
-        request_id: `req_${crypto.randomUUID()}`,
-      } satisfies ErrorResponse,
-      500,
-    );
+  if ("status" in result) {
+    if (result.status === 429) {
+      return c.json(
+        {
+          type: "error",
+          error: { type: "rate_limit_error", message: "Rate limit exceeded" },
+          request_id: `req_${crypto.randomUUID()}`,
+        } satisfies ErrorResponse,
+        429,
+      );
+    }
+    if (result.status === 500) {
+      return c.json(
+        {
+          type: "error",
+          error: { type: "api_error", message: "Internal server error" },
+          request_id: `req_${crypto.randomUUID()}`,
+        } satisfies ErrorResponse,
+        500,
+      );
+    }
   }
   const input_tokens = Math.ceil(JSON.stringify(body.messages).length / 4);
   const message = {
@@ -75,7 +77,7 @@ export const anthropic = new Hono().post("/v1/messages", knobs, async (c) => {
       speed: null,
     },
   } satisfies Message;
-  if (result.toolCall) {
+  if ("toolCall" in result) {
     const { name, input } = result.toolCall;
     const tool_use = {
       type: "tool_use",

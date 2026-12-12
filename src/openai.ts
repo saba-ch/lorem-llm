@@ -27,31 +27,33 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
     stream: body.stream,
     knobs: c.var.knobs,
   });
-  if (result.status === 429) {
-    return c.json(
-      {
-        error: {
-          message: "Rate limit reached for requests",
-          type: "requests",
-          param: null,
-          code: "rate_limit_exceeded",
-        },
-      } satisfies { error: ErrorObject },
-      429,
-    );
-  }
-  if (result.status === 500) {
-    return c.json(
-      {
-        error: {
-          message: "The server had an error while processing your request",
-          type: "server_error",
-          param: null,
-          code: null,
-        },
-      } satisfies { error: ErrorObject },
-      500,
-    );
+  if ("status" in result) {
+    if (result.status === 429) {
+      return c.json(
+        {
+          error: {
+            message: "Rate limit reached for requests",
+            type: "requests",
+            param: null,
+            code: "rate_limit_exceeded",
+          },
+        } satisfies { error: ErrorObject },
+        429,
+      );
+    }
+    if (result.status === 500) {
+      return c.json(
+        {
+          error: {
+            message: "The server had an error while processing your request",
+            type: "server_error",
+            param: null,
+            code: null,
+          },
+        } satisfies { error: ErrorObject },
+        500,
+      );
+    }
   }
   const id = `chatcmpl-${crypto.randomUUID()}`;
   const created = Math.floor(Date.now() / 1000);
@@ -62,7 +64,7 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
     model: body.model,
   } satisfies Omit<ChatCompletionChunk, "choices">;
   const prompt_tokens = Math.ceil(JSON.stringify(body.messages).length / 4);
-  if (result.toolCall) {
+  if ("toolCall" in result) {
     const { name, input } = result.toolCall;
     const tool_call = {
       id: `call_${crypto.randomUUID()}`,

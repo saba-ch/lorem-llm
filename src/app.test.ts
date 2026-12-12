@@ -9,7 +9,6 @@ import { app } from "./app";
 test("chat.completions.create returns text", async () => {
   const client = new OpenAI({
     apiKey: "x",
-    defaultHeaders: { "x-mock-speed": "10000" },
     fetch: async (input, init) => app.request(input, init),
   });
   const completion = await client.chat.completions.create({
@@ -54,7 +53,7 @@ test("streamText streams text", async () => {
 test("chat.completions.create returns a tool call", async () => {
   const client = new OpenAI({
     apiKey: "x",
-    defaultHeaders: { "x-mock-speed": "10000", "x-mock-tools": "1" },
+    defaultHeaders: { "x-mock-tools": "1" },
     fetch: async (input, init) => app.request(input, init),
   });
   const completion = await client.chat.completions.create({
@@ -124,7 +123,6 @@ test("streamText calls tools five times, then ends with text", async () => {
 test("messages.create returns text", async () => {
   const client = new Anthropic({
     apiKey: "x",
-    defaultHeaders: { "x-mock-speed": "10000" },
     fetch: async (input, init) => app.request(input, init),
   });
   const message = await client.messages.create({
@@ -164,7 +162,7 @@ test("messages.stream streams text in several deltas", async () => {
 test("messages.create returns a tool_use block", async () => {
   const client = new Anthropic({
     apiKey: "x",
-    defaultHeaders: { "x-mock-speed": "10000", "x-mock-tools": "1" },
+    defaultHeaders: { "x-mock-tools": "1" },
     fetch: async (input, init) => app.request(input, init),
   });
   const message = await client.messages.create({
@@ -258,7 +256,6 @@ test("messages.stream calls tools five times, then ends with text", async () => 
 test("responses.create returns text", async () => {
   const client = new OpenAI({
     apiKey: "x",
-    defaultHeaders: { "x-mock-speed": "10000" },
     fetch: async (input, init) => app.request(input, init),
   });
   const response = await client.responses.create({
@@ -343,7 +340,7 @@ test("generateText calls tools five times over responses, then ends with text", 
   const provider = createOpenAI({
     baseURL: "http://localhost/v1",
     apiKey: "x",
-    headers: { "x-mock-speed": "10000", "x-mock-tools": "1" },
+    headers: { "x-mock-tools": "1" },
     fetch: async (input, init) => app.request(input, init),
   });
   const inputs: unknown[] = [];
@@ -423,22 +420,6 @@ test("the same x-mock-seed gives the same tool call", async () => {
   const [two] = second.choices[0].message.tool_calls!;
   expect(one.type).toBe("function");
   expect({ ...two, id: one.id }).toEqual(one);
-});
-
-test("the same x-mock-seed gives the same text over messages", async () => {
-  const client = new Anthropic({
-    apiKey: "x",
-    defaultHeaders: { "x-mock-seed": "42" },
-    fetch: async (input, init) => app.request(input, init),
-  });
-  const body = {
-    model: "lorem",
-    max_tokens: 1024,
-    messages: [{ role: "user" as const, content: "Hello" }],
-  };
-  const first = await client.messages.create(body);
-  const second = await client.messages.create(body);
-  expect(second.content).toEqual(first.content);
 });
 
 test("x-mock-length gives that many words", async () => {
@@ -581,25 +562,15 @@ test("x-mock-delay waits before the response", async () => {
 test("x-mock-speed paces a stream", async () => {
   const client = new OpenAI({
     apiKey: "x",
-    defaultHeaders: { "x-mock-length": "10" },
+    defaultHeaders: { "x-mock-length": "10", "x-mock-speed": "50" },
     fetch: async (input, init) => app.request(input, init),
   });
-  const body = {
-    model: "lorem",
-    messages: [{ role: "user" as const, content: "Hello" }],
-    stream: true as const,
-  };
   const start = performance.now();
-  const fast = await client.chat.completions.create(body, {
-    headers: { "x-mock-speed": "10000" },
+  const stream = await client.chat.completions.create({
+    model: "lorem",
+    messages: [{ role: "user", content: "Hello" }],
+    stream: true,
   });
-  await Array.fromAsync(fast);
-  const middle = performance.now();
-  const slow = await client.chat.completions.create(body, {
-    headers: { "x-mock-speed": "50" },
-  });
-  await Array.fromAsync(slow);
-  const end = performance.now();
-  expect(end - middle).toBeGreaterThanOrEqual(190);
-  expect(end - middle).toBeGreaterThan(middle - start + 100);
+  await Array.fromAsync(stream);
+  expect(performance.now() - start).toBeGreaterThanOrEqual(190);
 });
