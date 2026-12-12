@@ -117,9 +117,11 @@ A request header wins over a flag, a flag over the config file, the config file 
 
 There is also a seed, as the header `x-mock-seed` and the flag `--seed` only: with a seed, the same request gets the same reply every time.
 
-For one request, or for every request of a client:
+For every request of a client, or for one request:
 
 ```ts
+import OpenAI from "openai";
+
 const client = new OpenAI({
   baseURL: "http://localhost:4010/v1",
   apiKey: "x",
@@ -129,6 +131,7 @@ const completion = await client.chat.completions.create(
   { model: "lorem", messages: [{ role: "user", content: "Hello" }] },
   { headers: { "x-mock-length": "5", "x-mock-seed": "42" } },
 );
+console.log(completion.choices[0].message.content);
 ```
 
 For every request to the server:
