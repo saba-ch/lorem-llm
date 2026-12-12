@@ -4,11 +4,13 @@ import type {
   RawMessageStreamEvent,
   ToolUseBlock,
 } from "@anthropic-ai/sdk/resources/messages";
+import type { ErrorResponse } from "@anthropic-ai/sdk/resources/shared";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
+import { knobs } from "./knobs";
 import { reply } from "./reply";
 
-export const anthropic = new Hono().post("/v1/messages", async (c) => {
+export const anthropic = new Hono().post("/v1/messages", knobs, async (c) => {
   const body = await c.req.json<MessageCreateParams>();
   const tools = body.tools ?? [];
   const custom = tools.filter((tool) => "input_schema" in tool);
@@ -22,7 +24,34 @@ export const anthropic = new Hono().post("/v1/messages", async (c) => {
     name: tool.name,
     schema: tool.input_schema,
   }));
-  const result = reply({ tools: schemas, rounds: rounds.length });
+  const result = reply({
+    tools: schemas,
+    rounds: rounds.length,
+    stream: body.stream,
+    knobs: c.var.knobs,
+  });
+  if ("status" in result) {
+    if (result.status === 429) {
+      return c.json(
+        {
+          type: "error",
+          error: { type: "rate_limit_error", message: "Rate limit exceeded" },
+          request_id: `req_${crypto.randomUUID()}`,
+        } satisfies ErrorResponse,
+        429,
+      );
+    }
+    if (result.status === 500) {
+      return c.json(
+        {
+          type: "error",
+          error: { type: "api_error", message: "Internal server error" },
+          request_id: `req_${crypto.randomUUID()}`,
+        } satisfies ErrorResponse,
+        500,
+      );
+    }
+  }
   const input_tokens = Math.ceil(JSON.stringify(body.messages).length / 4);
   const message = {
     id: `msg_${crypto.randomUUID()}`,
@@ -48,7 +77,7 @@ export const anthropic = new Hono().post("/v1/messages", async (c) => {
       speed: null,
     },
   } satisfies Message;
-  if (result.toolCall) {
+  if ("toolCall" in result) {
     const { name, input } = result.toolCall;
     const tool_use = {
       type: "tool_use",
@@ -76,7 +105,8 @@ export const anthropic = new Hono().post("/v1/messages", async (c) => {
             content_block: { ...tool_use, input: {} },
           } satisfies RawMessageStreamEvent),
         });
-        for (const [fragment] of partial_json.matchAll(/.{1,8}/gs)) {
+        const fragments = [...partial_json.matchAll(/.{1,8}/gs)];
+        for (const [index, [fragment]] of fragments.entries()) {
           await stream.writeSSE({
             event: "content_block_delta",
             data: JSON.stringify({
@@ -85,6 +115,8 @@ export const anthropic = new Hono().post("/v1/messages", async (c) => {
               delta: { type: "input_json_delta", partial_json: fragment },
             } satisfies RawMessageStreamEvent),
           });
+          if (result.cut && index + 1 >= fragments.length / 2) return;
+          await stream.sleep(1000 / c.var.knobs.speed);
         }
         await stream.writeSSE({
           event: "content_block_stop",
@@ -146,7 +178,8 @@ export const anthropic = new Hono().post("/v1/messages", async (c) => {
           content_block: { type: "text", text: "", citations: null },
         } satisfies RawMessageStreamEvent),
       });
-      for (const text of result.text.split(/(?<= )/)) {
+      const deltas = result.text.split(/(?<= )/);
+      for (const [index, text] of deltas.entries()) {
         await stream.writeSSE({
           event: "content_block_delta",
           data: JSON.stringify({
@@ -155,6 +188,8 @@ export const anthropic = new Hono().post("/v1/messages", async (c) => {
             delta: { type: "text_delta", text },
           } satisfies RawMessageStreamEvent),
         });
+        if (result.cut && index + 1 >= deltas.length / 2) return;
+        await stream.sleep(1000 / c.var.knobs.speed);
       }
       await stream.writeSSE({
         event: "content_block_stop",

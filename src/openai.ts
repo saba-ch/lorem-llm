@@ -1,14 +1,16 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
+import type { ErrorObject } from "openai/resources/shared";
 import type {
   ChatCompletion,
   ChatCompletionChunk,
   ChatCompletionCreateParams,
   ChatCompletionMessageToolCall,
 } from "openai/resources/chat/completions";
+import { knobs } from "./knobs";
 import { reply } from "./reply";
 
-export const openai = new Hono().post("/v1/chat/completions", async (c) => {
+export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) => {
   const body = await c.req.json<ChatCompletionCreateParams>();
   const tools = body.tools ?? [];
   const functions = tools.filter((tool) => tool.type === "function");
@@ -19,7 +21,40 @@ export const openai = new Hono().post("/v1/chat/completions", async (c) => {
     name: tool.function.name,
     schema: tool.function.parameters ?? { type: "object" },
   }));
-  const result = reply({ tools: schemas, rounds: rounds.length });
+  const result = reply({
+    tools: schemas,
+    rounds: rounds.length,
+    stream: body.stream,
+    knobs: c.var.knobs,
+  });
+  if ("status" in result) {
+    if (result.status === 429) {
+      return c.json(
+        {
+          error: {
+            message: "Rate limit reached for requests",
+            type: "requests",
+            param: null,
+            code: "rate_limit_exceeded",
+          },
+        } satisfies { error: ErrorObject },
+        429,
+      );
+    }
+    if (result.status === 500) {
+      return c.json(
+        {
+          error: {
+            message: "The server had an error while processing your request",
+            type: "server_error",
+            param: null,
+            code: null,
+          },
+        } satisfies { error: ErrorObject },
+        500,
+      );
+    }
+  }
   const id = `chatcmpl-${crypto.randomUUID()}`;
   const created = Math.floor(Date.now() / 1000);
   const chunk = {
@@ -29,7 +64,7 @@ export const openai = new Hono().post("/v1/chat/completions", async (c) => {
     model: body.model,
   } satisfies Omit<ChatCompletionChunk, "choices">;
   const prompt_tokens = Math.ceil(JSON.stringify(body.messages).length / 4);
-  if (result.toolCall) {
+  if ("toolCall" in result) {
     const { name, input } = result.toolCall;
     const tool_call = {
       id: `call_${crypto.randomUUID()}`,
@@ -63,7 +98,8 @@ export const openai = new Hono().post("/v1/chat/completions", async (c) => {
             ],
           } satisfies ChatCompletionChunk),
         });
-        for (const [fragment] of tool_call.function.arguments.matchAll(/.{1,8}/gs)) {
+        const fragments = [...tool_call.function.arguments.matchAll(/.{1,8}/gs)];
+        for (const [index, [fragment]] of fragments.entries()) {
           await stream.writeSSE({
             data: JSON.stringify({
               ...chunk,
@@ -79,6 +115,8 @@ export const openai = new Hono().post("/v1/chat/completions", async (c) => {
               ],
             } satisfies ChatCompletionChunk),
           });
+          if (result.cut && index + 1 >= fragments.length / 2) return;
+          await stream.sleep(1000 / c.var.knobs.speed);
         }
         await stream.writeSSE({
           data: JSON.stringify({
@@ -132,7 +170,8 @@ export const openai = new Hono().post("/v1/chat/completions", async (c) => {
           ],
         } satisfies ChatCompletionChunk),
       });
-      for (const content of result.text.split(/(?<= )/)) {
+      const deltas = result.text.split(/(?<= )/);
+      for (const [index, content] of deltas.entries()) {
         await stream.writeSSE({
           data: JSON.stringify({
             ...chunk,
@@ -141,6 +180,8 @@ export const openai = new Hono().post("/v1/chat/completions", async (c) => {
             ],
           } satisfies ChatCompletionChunk),
         });
+        if (result.cut && index + 1 >= deltas.length / 2) return;
+        await stream.sleep(1000 / c.var.knobs.speed);
       }
       await stream.writeSSE({
         data: JSON.stringify({
