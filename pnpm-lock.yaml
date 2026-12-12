@@ -14,6 +14,9 @@ importers:
       hono:
         specifier: ^5.0.1
         version: 5.0.1
+      json-schema-faker:
+        specifier: ^0.6.4
+        version: 0.6.4
     devDependencies:
       '@ai-sdk/openai':
         specifier: ^4.0.133
@@ -36,6 +39,9 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.15))
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
 packages:
 
@@ -550,6 +556,10 @@ packages:
   hono@5.0.1:
     resolution: {integrity: sha512-siurwv4W+0FS3eK2HSrvq01HB3HPC4dQCKtjiKVArZfCFgZldKjAqjrSJwjGTFY3oDjOrholT29hcV/VzMiiWw==}
     engines: {node: '>=22.12.0'}
+
+  json-schema-faker@0.6.4:
+    resolution: {integrity: sha512-wffgXi/0Fv9wfNRFMsS5pe6vnABDFPDe4w2Y2uoS0ldvPS8+uTWpIlJ1Unzm3uh3VpH17O5Jj7hvO0gXkhcV+Q==}
+    hasBin: true
 
   json-schema@0.4.0:
     resolution: {integrity: sha512-es94M3nTIfsEPisRafak+HDLfHXnKBhV3vU5eqPcS3flIWqcxJWgXHXiey3YrpaNsanY5ei1VoYEbOzijuq9BA==}
@@ -1135,6 +1145,8 @@ snapshots:
     optional: true
 
   hono@5.0.1: {}
+
+  json-schema-faker@0.6.4: {}
 
   json-schema@0.4.0: {}
 

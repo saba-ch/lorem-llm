@@ -4,21 +4,111 @@ import type {
   ChatCompletion,
   ChatCompletionChunk,
   ChatCompletionCreateParams,
+  ChatCompletionMessageToolCall,
 } from "openai/resources/chat/completions";
 import { reply } from "./reply";
 
 export const openai = new Hono().post("/v1/chat/completions", async (c) => {
   const body = await c.req.json<ChatCompletionCreateParams>();
-  const { text } = reply();
+  const { text, toolCalls } = reply({ messages: body.messages, tools: body.tools });
   const id = `chatcmpl-${crypto.randomUUID()}`;
   const created = Math.floor(Date.now() / 1000);
-  if (body.stream) {
-    const chunk = {
+  const chunk = {
+    id,
+    object: "chat.completion.chunk",
+    created,
+    model: body.model,
+  } satisfies Omit<ChatCompletionChunk, "choices">;
+  const prompt_tokens = Math.ceil(JSON.stringify(body.messages).length / 4);
+  if (toolCalls) {
+    const [{ name, input }] = toolCalls;
+    const tool_call = {
+      id: `call_${crypto.randomUUID()}`,
+      type: "function",
+      function: { name, arguments: JSON.stringify(input) },
+    } satisfies ChatCompletionMessageToolCall;
+    if (body.stream) {
+      return streamSSE(c, async (stream) => {
+        await stream.writeSSE({
+          data: JSON.stringify({
+            ...chunk,
+            choices: [
+              {
+                index: 0,
+                delta: {
+                  role: "assistant",
+                  content: null,
+                  tool_calls: [
+                    {
+                      index: 0,
+                      id: tool_call.id,
+                      type: "function",
+                      function: { name, arguments: "" },
+                    },
+                  ],
+                  refusal: null,
+                },
+                logprobs: null,
+                finish_reason: null,
+              },
+            ],
+          } satisfies ChatCompletionChunk),
+        });
+        for (const [fragment] of tool_call.function.arguments.matchAll(/.{1,8}/gs)) {
+          await stream.writeSSE({
+            data: JSON.stringify({
+              ...chunk,
+              choices: [
+                {
+                  index: 0,
+                  delta: {
+                    tool_calls: [{ index: 0, function: { arguments: fragment } }],
+                  },
+                  logprobs: null,
+                  finish_reason: null,
+                },
+              ],
+            } satisfies ChatCompletionChunk),
+          });
+        }
+        await stream.writeSSE({
+          data: JSON.stringify({
+            ...chunk,
+            choices: [
+              { index: 0, delta: {}, logprobs: null, finish_reason: "tool_calls" },
+            ],
+          } satisfies ChatCompletionChunk),
+        });
+        await stream.writeSSE({ data: "[DONE]" });
+      });
+    }
+    const completion_tokens = Math.ceil(tool_call.function.arguments.length / 4);
+    return c.json({
       id,
-      object: "chat.completion.chunk",
+      object: "chat.completion",
       created,
       model: body.model,
-    } satisfies Omit<ChatCompletionChunk, "choices">;
+      choices: [
+        {
+          index: 0,
+          message: {
+            role: "assistant",
+            content: null,
+            tool_calls: [tool_call],
+            refusal: null,
+          },
+          logprobs: null,
+          finish_reason: "tool_calls",
+        },
+      ],
+      usage: {
+        prompt_tokens,
+        completion_tokens,
+        total_tokens: prompt_tokens + completion_tokens,
+      },
+    } satisfies ChatCompletion);
+  }
+  if (body.stream) {
     return streamSSE(c, async (stream) => {
       await stream.writeSSE({
         data: JSON.stringify({
@@ -54,7 +144,6 @@ export const openai = new Hono().post("/v1/chat/completions", async (c) => {
       await stream.writeSSE({ data: "[DONE]" });
     });
   }
-  const prompt_tokens = Math.ceil(JSON.stringify(body.messages).length / 4);
   const completion_tokens = text.split(" ").length;
   return c.json({
     id,
