@@ -1,5 +1,7 @@
+import type { AddressInfo } from "node:net";
 import { createOpenAI } from "@ai-sdk/openai";
 import Anthropic from "@anthropic-ai/sdk";
+import { serve } from "@hono/node-server";
 import { generateText, isStepCount, streamText, tool } from "ai";
 import OpenAI from "openai";
 import { expect, test, vi } from "vitest";
@@ -540,8 +542,12 @@ test("x-mock-errors 1 fails messages.create with a 429 or a 500", async () => {
   });
 });
 
-test("x-mock-errors 1 cuts a stream halfway", async () => {
+test("x-mock-errors 1 breaks the connection of a stream halfway", async () => {
+  const listening = Promise.withResolvers<AddressInfo>();
+  const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, listening.resolve);
+  const { port } = await listening.promise;
   const client = new OpenAI({
+    baseURL: `http://127.0.0.1:${port}/v1`,
     apiKey: "x",
     maxRetries: 0,
     defaultHeaders: {
@@ -550,17 +556,14 @@ test("x-mock-errors 1 cuts a stream halfway", async () => {
       "x-mock-length": "10",
       "x-mock-speed": "10000",
     },
-    fetch: async (input, init) => app.request(input, init),
   });
   const stream = await client.chat.completions.create({
     model: "lorem",
     messages: [{ role: "user", content: "Hello" }],
     stream: true,
   });
-  const chunks = await Array.fromAsync(stream);
-  const words = chunks.filter((chunk) => chunk.choices[0].delta.content);
-  expect(words).toHaveLength(5);
-  expect(chunks.map((chunk) => chunk.choices[0].finish_reason)).not.toContain("stop");
+  await expect(Array.fromAsync(stream)).rejects.toThrow("terminated");
+  server.close();
 });
 
 test("x-mock-delay waits before the response", async () => {

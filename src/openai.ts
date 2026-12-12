@@ -116,7 +116,7 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
               ],
             } satisfies ChatCompletionChunk),
           });
-          if (result.cut && index + 1 >= fragments.length / 2) return;
+          if (result.cut && index + 1 >= fragments.length / 2) return c.var.cut.abort();
           await stream.sleep(1000 / c.var.knobs.speed);
         }
         await stream.writeSSE({
@@ -181,7 +181,7 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
             ],
           } satisfies ChatCompletionChunk),
         });
-        if (result.cut && index + 1 >= deltas.length / 2) return;
+        if (result.cut && index + 1 >= deltas.length / 2) return c.var.cut.abort();
         await stream.sleep(1000 / c.var.knobs.speed);
       }
       await stream.writeSSE({

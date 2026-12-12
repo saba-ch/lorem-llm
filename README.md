@@ -111,7 +111,7 @@ Five knobs shape the replies. Each one is a request header, a command-line flag,
 | `x-mock-length` | `--length` | `length` | `40` | Words in a text reply |
 | `x-mock-delay` | `--delay` | `delay` | `0` | Milliseconds before the reply starts |
 | `x-mock-tools` | `--tools` | `tools` | `0.5` | How often, from 0 to 1, a reply is a tool call when the request has tools |
-| `x-mock-errors` | `--errors` | `errors` | `0` | How often, from 0 to 1, a request fails: a 429, a 500 or a stream cut halfway |
+| `x-mock-errors` | `--errors` | `errors` | `0` | How often, from 0 to 1, a request fails: a 429, a 500 or a stream whose connection breaks about halfway |
 
 A request header wins over a flag, a flag over the config file, the config file over the default.
 

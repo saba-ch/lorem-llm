@@ -23,6 +23,7 @@ export const knobs = createMiddleware<{
   Variables: {
     knobs: Record<"speed" | "length" | "delay" | "tools" | "errors", number>;
     rng: JumpableRandomGenerator;
+    cut: AbortController;
   };
 }>(async (c, next) => {
   const speed = Number(c.req.header("x-mock-speed") ?? defaults.speed);
@@ -42,5 +43,13 @@ export const knobs = createMiddleware<{
     generator.jump();
   }
   await new Promise((resolve) => setTimeout(resolve, delay));
+  const cut = new AbortController();
+  c.set("cut", cut);
   await next();
+  if (c.res.headers.get("Content-Type") === "text/event-stream") {
+    c.res = new Response(
+      c.res.body!.pipeThrough(new TransformStream(), { signal: cut.signal }),
+      c.res,
+    );
+  }
 });
