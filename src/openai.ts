@@ -10,7 +10,18 @@ import { reply } from "./reply";
 
 export const openai = new Hono().post("/v1/chat/completions", async (c) => {
   const body = await c.req.json<ChatCompletionCreateParams>();
-  const result = reply({ messages: body.messages, tools: body.tools });
+  const tools = body.tools ?? [];
+  const functions = tools.filter((tool) => tool.type === "function");
+  const rounds = body.messages.filter(
+    (message) => message.role === "assistant" && message.tool_calls,
+  );
+  const result = reply({
+    tools: functions.map((tool) => ({
+      name: tool.function.name,
+      schema: tool.function.parameters ?? { type: "object" },
+    })),
+    rounds: rounds.length,
+  });
   const id = `chatcmpl-${crypto.randomUUID()}`;
   const created = Math.floor(Date.now() / 1000);
   const chunk = {
