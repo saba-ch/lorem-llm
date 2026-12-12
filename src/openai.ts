@@ -26,6 +26,7 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
     rounds: rounds.length,
     stream: body.stream,
     knobs: c.var.knobs,
+    rng: c.var.rng,
   });
   if ("status" in result) {
     if (result.status === 429) {
@@ -57,11 +58,13 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
   }
   const id = `chatcmpl-${crypto.randomUUID()}`;
   const created = Math.floor(Date.now() / 1000);
+  const include_usage = body.stream_options?.include_usage;
   const chunk = {
     id,
     object: "chat.completion.chunk",
     created,
     model: body.model,
+    usage: include_usage ? null : undefined,
   } satisfies Omit<ChatCompletionChunk, "choices">;
   const prompt_tokens = Math.ceil(JSON.stringify(body.messages).length / 4);
   if ("toolCall" in result) {
@@ -71,6 +74,12 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
       type: "function",
       function: { name, arguments: JSON.stringify(input) },
     } satisfies ChatCompletionMessageToolCall;
+    const completion_tokens = Math.ceil(tool_call.function.arguments.length / 4);
+    const usage = {
+      prompt_tokens,
+      completion_tokens,
+      total_tokens: prompt_tokens + completion_tokens,
+    };
     if (body.stream) {
       return streamSSE(c, async (stream) => {
         await stream.writeSSE({
@@ -115,7 +124,7 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
               ],
             } satisfies ChatCompletionChunk),
           });
-          if (result.cut && index + 1 >= fragments.length / 2) return;
+          if (result.cut && index + 1 >= fragments.length / 2) return c.var.cut.abort("stream cut");
           await stream.sleep(1000 / c.var.knobs.speed);
         }
         await stream.writeSSE({
@@ -126,10 +135,18 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
             ],
           } satisfies ChatCompletionChunk),
         });
+        if (include_usage) {
+          await stream.writeSSE({
+            data: JSON.stringify({
+              ...chunk,
+              choices: [],
+              usage,
+            } satisfies ChatCompletionChunk),
+          });
+        }
         await stream.writeSSE({ data: "[DONE]" });
       });
     }
-    const completion_tokens = Math.ceil(tool_call.function.arguments.length / 4);
     return c.json({
       id,
       object: "chat.completion",
@@ -148,13 +165,15 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
           finish_reason: "tool_calls",
         },
       ],
-      usage: {
-        prompt_tokens,
-        completion_tokens,
-        total_tokens: prompt_tokens + completion_tokens,
-      },
+      usage,
     } satisfies ChatCompletion);
   }
+  const completion_tokens = result.text.split(" ").length;
+  const usage = {
+    prompt_tokens,
+    completion_tokens,
+    total_tokens: prompt_tokens + completion_tokens,
+  };
   if (body.stream) {
     return streamSSE(c, async (stream) => {
       await stream.writeSSE({
@@ -180,7 +199,7 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
             ],
           } satisfies ChatCompletionChunk),
         });
-        if (result.cut && index + 1 >= deltas.length / 2) return;
+        if (result.cut && index + 1 >= deltas.length / 2) return c.var.cut.abort("stream cut");
         await stream.sleep(1000 / c.var.knobs.speed);
       }
       await stream.writeSSE({
@@ -191,10 +210,18 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
           ],
         } satisfies ChatCompletionChunk),
       });
+      if (include_usage) {
+        await stream.writeSSE({
+          data: JSON.stringify({
+            ...chunk,
+            choices: [],
+            usage,
+          } satisfies ChatCompletionChunk),
+        });
+      }
       await stream.writeSSE({ data: "[DONE]" });
     });
   }
-  const completion_tokens = result.text.split(" ").length;
   return c.json({
     id,
     object: "chat.completion",
@@ -208,10 +235,6 @@ export const openai = new Hono().post("/v1/chat/completions", knobs, async (c) =
         finish_reason: "stop",
       },
     ],
-    usage: {
-      prompt_tokens,
-      completion_tokens,
-      total_tokens: prompt_tokens + completion_tokens,
-    },
+    usage,
   } satisfies ChatCompletion);
 });

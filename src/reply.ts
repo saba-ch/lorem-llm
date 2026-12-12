@@ -1,7 +1,7 @@
 import { generateSync } from "json-schema-faker";
 import { uniformFloat64 } from "pure-rand/distribution/uniformFloat64";
 import { uniformInt } from "pure-rand/distribution/uniformInt";
-import { xoroshiro128plus } from "pure-rand/generator/xoroshiro128plus";
+import type { RandomGenerator } from "pure-rand/types/RandomGenerator";
 
 const words =
   "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua enim ad minim veniam quis nostrud exercitation ullamco laboris nisi aliquip ex ea commodo consequat".split(
@@ -13,17 +13,18 @@ export const reply = ({
   rounds,
   stream,
   knobs,
+  rng,
 }: {
   tools: { name: string; schema: Record<string, unknown> }[];
   rounds: number;
   stream?: boolean | null;
-  knobs: { length: number; tools: number; errors: number; seed: number };
+  knobs: { length: number; tools: number; errors: number };
+  rng: RandomGenerator;
 }):
   | { status: 429 }
   | { status: 500 }
   | { toolCall: { name: string; input: unknown }; cut: boolean }
   | { text: string; cut: boolean } => {
-  const rng = xoroshiro128plus(knobs.seed);
   const fails = uniformFloat64(rng) < knobs.errors;
   if (fails) {
     const kinds = stream ? [429, 500, "cut"] : [429, 500];

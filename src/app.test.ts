@@ -1,8 +1,10 @@
+import type { AddressInfo } from "node:net";
 import { createOpenAI } from "@ai-sdk/openai";
 import Anthropic from "@anthropic-ai/sdk";
+import { serve } from "@hono/node-server";
 import { generateText, isStepCount, streamText, tool } from "ai";
 import OpenAI from "openai";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { z } from "zod";
 import { app } from "./app";
 
@@ -47,7 +49,30 @@ test("streamText streams text", async () => {
     prompt: "Hello",
   });
   const deltas = await Array.fromAsync(result.textStream);
+  const usage = await result.usage;
   expect(deltas.join("")).not.toBe("");
+  expect(usage.inputTokens).toBeGreaterThan(0);
+  expect(usage.outputTokens).toBeGreaterThan(0);
+});
+
+test("stream_options include_usage adds a last chunk with usage", async () => {
+  const client = new OpenAI({
+    apiKey: "x",
+    defaultHeaders: { "x-mock-speed": "10000", "x-mock-length": "7" },
+    fetch: async (input, init) => app.request(input, init),
+  });
+  const stream = await client.chat.completions.create({
+    model: "lorem",
+    messages: [{ role: "user", content: "Hello" }],
+    stream: true,
+    stream_options: { include_usage: true },
+  });
+  const chunks = await Array.fromAsync(stream);
+  expect(chunks.slice(0, -1).every((chunk) => chunk.usage === null)).toBe(true);
+  expect(chunks.at(-1)).toMatchObject({
+    choices: [],
+    usage: { prompt_tokens: expect.any(Number), completion_tokens: 7 },
+  });
 });
 
 test("chat.completions.create returns a tool call", async () => {
@@ -367,31 +392,53 @@ test("generateText calls tools five times over responses, then ends with text", 
   expect(result.text).not.toBe("");
 });
 
-test("the same x-mock-seed gives the same text, another seed another text", async () => {
-  const client = new OpenAI({
+test("one x-mock-seed gives failures and successes, and the same sequence after a restart", async () => {
+  const first = new OpenAI({
     apiKey: "x",
+    maxRetries: 0,
+    defaultHeaders: { "x-mock-seed": "42", "x-mock-errors": "0.5" },
     fetch: async (input, init) => app.request(input, init),
   });
-  const first = await client.chat.completions.create(
-    { model: "lorem", messages: [{ role: "user", content: "Hello" }] },
-    { headers: { "x-mock-seed": "42" } },
-  );
-  const second = await client.chat.completions.create(
-    { model: "lorem", messages: [{ role: "user", content: "Hello" }] },
-    { headers: { "x-mock-seed": "42" } },
-  );
-  const third = await client.chat.completions.create(
-    { model: "lorem", messages: [{ role: "user", content: "Hello" }] },
-    { headers: { "x-mock-seed": "43" } },
-  );
-  expect(second.choices[0].message.content).toBe(first.choices[0].message.content);
-  expect(third.choices[0].message.content).not.toBe(first.choices[0].message.content);
+  const before: unknown[] = [];
+  for (const _ of Array(12)) {
+    const outcome = await first.chat.completions
+      .create({ model: "lorem", messages: [{ role: "user", content: "Hello" }] })
+      .then(
+        (completion) => completion.choices[0].message.content,
+        (error) => error.status,
+      );
+    before.push(outcome);
+  }
+  vi.resetModules();
+  const restarted = await import("./app");
+  const second = new OpenAI({
+    apiKey: "x",
+    maxRetries: 0,
+    defaultHeaders: { "x-mock-seed": "42", "x-mock-errors": "0.5" },
+    fetch: async (input, init) => restarted.app.request(input, init),
+  });
+  const after: unknown[] = [];
+  for (const _ of Array(12)) {
+    const outcome = await second.chat.completions
+      .create({ model: "lorem", messages: [{ role: "user", content: "Hello" }] })
+      .then(
+        (completion) => completion.choices[0].message.content,
+        (error) => error.status,
+      );
+    after.push(outcome);
+  }
+  const failures = before.filter((outcome) => typeof outcome === "number");
+  expect(failures.length).toBeGreaterThan(0);
+  expect(failures.length).toBeLessThan(12);
+  const texts = before.filter((outcome) => typeof outcome === "string");
+  expect(new Set(texts).size).toBe(texts.length);
+  expect(after).toEqual(before);
 });
 
-test("the same x-mock-seed gives the same tool call", async () => {
+test("one x-mock-seed gives a different tool call each time", async () => {
   const client = new OpenAI({
     apiKey: "x",
-    defaultHeaders: { "x-mock-tools": "1", "x-mock-seed": "42" },
+    defaultHeaders: { "x-mock-tools": "1", "x-mock-seed": "43" },
     fetch: async (input, init) => app.request(input, init),
   });
   const body: OpenAI.ChatCompletionCreateParamsNonStreaming = {
@@ -409,8 +456,6 @@ test("the same x-mock-seed gives the same tool call", async () => {
           },
         },
       },
-      { type: "function", function: { name: "time" } },
-      { type: "function", function: { name: "news" } },
     ],
   };
   const first = await client.chat.completions.create(body);
@@ -418,7 +463,7 @@ test("the same x-mock-seed gives the same tool call", async () => {
   const [one] = first.choices[0].message.tool_calls!;
   const [two] = second.choices[0].message.tool_calls!;
   expect(one.type).toBe("function");
-  expect({ ...two, id: one.id }).toEqual(one);
+  expect({ ...two, id: one.id }).not.toEqual(one);
 });
 
 test("x-mock-length gives that many words", async () => {
@@ -483,12 +528,12 @@ test("x-mock-errors 1 fails responses.create with a 429 or a 500", async () => {
   });
   const limited = client.responses.create(
     { model: "lorem", input: "Hello" },
-    { headers: { "x-mock-seed": "2" } },
+    { headers: { "x-mock-seed": "4" } },
   );
   await expect(limited).rejects.toBeInstanceOf(OpenAI.RateLimitError);
   const failed = client.responses.create(
     { model: "lorem", input: "Hello" },
-    { headers: { "x-mock-seed": "1" } },
+    { headers: { "x-mock-seed": "3" } },
   );
   await expect(failed).rejects.toBeInstanceOf(OpenAI.InternalServerError);
 });
@@ -502,7 +547,7 @@ test("x-mock-errors 1 fails messages.create with a 429 or a 500", async () => {
   });
   const limited = client.messages.create(
     { model: "lorem", max_tokens: 1024, messages: [{ role: "user", content: "Hello" }] },
-    { headers: { "x-mock-seed": "2" } },
+    { headers: { "x-mock-seed": "6" } },
   );
   await expect(limited).rejects.toBeInstanceOf(Anthropic.RateLimitError);
   await expect(limited).rejects.toMatchObject({
@@ -511,7 +556,7 @@ test("x-mock-errors 1 fails messages.create with a 429 or a 500", async () => {
   });
   const failed = client.messages.create(
     { model: "lorem", max_tokens: 1024, messages: [{ role: "user", content: "Hello" }] },
-    { headers: { "x-mock-seed": "1" } },
+    { headers: { "x-mock-seed": "5" } },
   );
   await expect(failed).rejects.toBeInstanceOf(Anthropic.InternalServerError);
   await expect(failed).rejects.toMatchObject({
@@ -520,27 +565,28 @@ test("x-mock-errors 1 fails messages.create with a 429 or a 500", async () => {
   });
 });
 
-test("x-mock-errors 1 cuts a stream halfway", async () => {
+test("x-mock-errors 1 breaks the connection of a stream halfway", async () => {
+  const listening = Promise.withResolvers<AddressInfo>();
+  const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, listening.resolve);
+  const { port } = await listening.promise;
   const client = new OpenAI({
+    baseURL: `http://127.0.0.1:${port}/v1`,
     apiKey: "x",
     maxRetries: 0,
     defaultHeaders: {
       "x-mock-errors": "1",
-      "x-mock-seed": "2",
+      "x-mock-seed": "10",
       "x-mock-length": "10",
       "x-mock-speed": "10000",
     },
-    fetch: async (input, init) => app.request(input, init),
   });
   const stream = await client.chat.completions.create({
     model: "lorem",
     messages: [{ role: "user", content: "Hello" }],
     stream: true,
   });
-  const chunks = await Array.fromAsync(stream);
-  const words = chunks.filter((chunk) => chunk.choices[0].delta.content);
-  expect(words).toHaveLength(5);
-  expect(chunks.map((chunk) => chunk.choices[0].finish_reason)).not.toContain("stop");
+  await expect(Array.fromAsync(stream)).rejects.toThrow("terminated");
+  server.close();
 });
 
 test("x-mock-delay waits before the response", async () => {

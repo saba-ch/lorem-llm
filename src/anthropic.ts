@@ -29,6 +29,7 @@ export const anthropic = new Hono().post("/v1/messages", knobs, async (c) => {
     rounds: rounds.length,
     stream: body.stream,
     knobs: c.var.knobs,
+    rng: c.var.rng,
   });
   if ("status" in result) {
     if (result.status === 429) {
@@ -115,7 +116,7 @@ export const anthropic = new Hono().post("/v1/messages", knobs, async (c) => {
               delta: { type: "input_json_delta", partial_json: fragment },
             } satisfies RawMessageStreamEvent),
           });
-          if (result.cut && index + 1 >= fragments.length / 2) return;
+          if (result.cut && index + 1 >= fragments.length / 2) return c.var.cut.abort("stream cut");
           await stream.sleep(1000 / c.var.knobs.speed);
         }
         await stream.writeSSE({
@@ -188,7 +189,7 @@ export const anthropic = new Hono().post("/v1/messages", knobs, async (c) => {
             delta: { type: "text_delta", text },
           } satisfies RawMessageStreamEvent),
         });
-        if (result.cut && index + 1 >= deltas.length / 2) return;
+        if (result.cut && index + 1 >= deltas.length / 2) return c.var.cut.abort("stream cut");
         await stream.sleep(1000 / c.var.knobs.speed);
       }
       await stream.writeSSE({

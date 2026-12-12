@@ -101,6 +101,8 @@ curl http://localhost:4010/v1/messages -H "content-type: application/json" -d '{
 
 A reply is filler text. When the request has tools, a reply is sometimes a call to one of them instead, with arguments generated from the tool's JSON schema. After five tool rounds in the messages the reply is always text, so an agent loop ends.
 
+A stream carries `usage` where each API does; Chat Completions sends it, as a last chunk before `[DONE]`, when the request sets `stream_options: { include_usage: true }`.
+
 ## Knobs
 
 Five knobs shape the replies. Each one is a request header, a command-line flag, a field of the config file and a slider on the page.
@@ -111,11 +113,11 @@ Five knobs shape the replies. Each one is a request header, a command-line flag,
 | `x-mock-length` | `--length` | `length` | `40` | Words in a text reply |
 | `x-mock-delay` | `--delay` | `delay` | `0` | Milliseconds before the reply starts |
 | `x-mock-tools` | `--tools` | `tools` | `0.5` | How often, from 0 to 1, a reply is a tool call when the request has tools |
-| `x-mock-errors` | `--errors` | `errors` | `0` | How often, from 0 to 1, a request fails: a 429, a 500 or a stream cut halfway |
+| `x-mock-errors` | `--errors` | `errors` | `0` | How often, from 0 to 1, a request fails: a 429, a 500 or a stream whose connection breaks about halfway |
 
 A request header wins over a flag, a flag over the config file, the config file over the default.
 
-There is also a seed, as the header `x-mock-seed` and the flag `--seed` only: with a seed, the same request gets the same reply every time.
+There is also a seed, as the header `x-mock-seed` and the flag `--seed` only: each seed has one sequence of replies per server start, and each request with that seed, on any endpoint, gets the next reply of the sequence. So a run of requests repeats after a restart, the requests within a run differ, and `tools` and `errors` stay frequencies.
 
 For every request of a client, or for one request:
 
