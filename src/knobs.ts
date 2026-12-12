@@ -1,4 +1,6 @@
 import { createMiddleware } from "hono/factory";
+import { xoroshiro128plus } from "pure-rand/generator/xoroshiro128plus";
+import type { JumpableRandomGenerator } from "pure-rand/types/JumpableRandomGenerator";
 
 export const defaults: {
   speed: number;
@@ -15,17 +17,30 @@ export const defaults: {
   errors: 0,
 };
 
+const generators = new Map<number, JumpableRandomGenerator>();
+
 export const knobs = createMiddleware<{
-  Variables: { knobs: Record<keyof typeof defaults, number> };
+  Variables: {
+    knobs: Record<"speed" | "length" | "delay" | "tools" | "errors", number>;
+    rng: JumpableRandomGenerator;
+  };
 }>(async (c, next) => {
   const speed = Number(c.req.header("x-mock-speed") ?? defaults.speed);
   const length = Number(c.req.header("x-mock-length") ?? defaults.length);
   const delay = Number(c.req.header("x-mock-delay") ?? defaults.delay);
   const tools = Number(c.req.header("x-mock-tools") ?? defaults.tools);
   const errors = Number(c.req.header("x-mock-errors") ?? defaults.errors);
-  const random = Math.floor(Math.random() * 2 ** 32);
-  const seed = Number(c.req.header("x-mock-seed") ?? defaults.seed ?? random);
-  c.set("knobs", { speed, length, delay, tools, errors, seed });
+  c.set("knobs", { speed, length, delay, tools, errors });
+  const fixed = c.req.header("x-mock-seed") ?? defaults.seed;
+  if (fixed === undefined) {
+    c.set("rng", xoroshiro128plus(Math.floor(Math.random() * 2 ** 32)));
+  } else {
+    const seed = Number(fixed);
+    const generator = generators.get(seed) ?? xoroshiro128plus(seed);
+    generators.set(seed, generator);
+    c.set("rng", generator.clone());
+    generator.jump();
+  }
   await new Promise((resolve) => setTimeout(resolve, delay));
   await next();
 });

@@ -115,7 +115,7 @@ Five knobs shape the replies. Each one is a request header, a command-line flag,
 
 A request header wins over a flag, a flag over the config file, the config file over the default.
 
-There is also a seed, as the header `x-mock-seed` and the flag `--seed` only: with a seed, the same request gets the same reply every time.
+There is also a seed, as the header `x-mock-seed` and the flag `--seed` only: each seed has one sequence of replies per server start, and each request with that seed, on any endpoint, gets the next reply of the sequence. So a run of requests repeats after a restart, the requests within a run differ, and `tools` and `errors` stay frequencies.
 
 For every request of a client, or for one request:
 

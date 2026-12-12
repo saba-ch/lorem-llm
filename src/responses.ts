@@ -27,6 +27,7 @@ export const responses = new Hono().post("/v1/responses", knobs, async (c) => {
     rounds: rounds.length,
     stream: body.stream,
     knobs: c.var.knobs,
+    rng: c.var.rng,
   });
   if ("status" in result) {
     if (result.status === 429) {
