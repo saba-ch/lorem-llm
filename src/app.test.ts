@@ -1,6 +1,6 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import Anthropic from "@anthropic-ai/sdk";
-import { isStepCount, streamText, tool } from "ai";
+import { generateText, isStepCount, streamText, tool } from "ai";
 import OpenAI from "openai";
 import { expect, test, vi } from "vitest";
 import { z } from "zod";
@@ -252,4 +252,119 @@ test("messages.stream calls tools five times, then ends with text", async () => 
       { type: "text", text: expect.stringContaining(" "), citations: null },
     ],
   });
+});
+
+test("responses.create returns text", async () => {
+  const client = new OpenAI({
+    apiKey: "x",
+    fetch: async (input, init) => app.request(input, init),
+  });
+  const response = await client.responses.create({
+    model: "lorem",
+    input: "Hello",
+  });
+  expect(response.object).toBe("response");
+  expect(response.model).toBe("lorem");
+  expect(response.status).toBe("completed");
+  expect(response.output_text).not.toBe("");
+});
+
+test("responses.create streams text in several deltas", async () => {
+  const client = new OpenAI({
+    apiKey: "x",
+    fetch: async (input, init) => app.request(input, init),
+  });
+  const stream = await client.responses.create({
+    model: "lorem",
+    input: [{ role: "user", content: "Hello" }],
+    stream: true,
+  });
+  const events = await Array.fromAsync(stream);
+  const deltas = events.filter((event) => event.type === "response.output_text.delta");
+  expect(deltas.length).toBeGreaterThan(1);
+  expect(events.map((event) => event.sequence_number)).toEqual([...events.keys()]);
+  expect(events.at(-1)).toMatchObject({
+    type: "response.completed",
+    response: {
+      status: "completed",
+      output: [
+        {
+          type: "message",
+          content: [
+            { type: "output_text", text: deltas.map((event) => event.delta).join("") },
+          ],
+        },
+      ],
+    },
+  });
+});
+
+test("streamText calls tools five times over responses, then ends with text", async () => {
+  vi.spyOn(Math, "random").mockReturnValue(0);
+  const provider = createOpenAI({
+    baseURL: "http://localhost/v1",
+    apiKey: "x",
+    fetch: async (input, init) => app.request(input, init),
+  });
+  const inputs: unknown[] = [];
+  const result = streamText({
+    model: provider("lorem"),
+    tools: {
+      weather: tool({
+        description: "Get the weather in a location",
+        inputSchema: z.object({
+          location: z.string(),
+          unit: z.enum(["celsius", "fahrenheit"]),
+          days: z.number().int().min(1).max(7),
+        }),
+        execute: async (input) => {
+          inputs.push(input);
+          return { temperature: 21 };
+        },
+      }),
+    },
+    stopWhen: isStepCount(20),
+    prompt: "What is the weather in Tbilisi?",
+  });
+  const text = await result.text;
+  vi.restoreAllMocks();
+  expect(inputs).toHaveLength(5);
+  expect(inputs[0]).toEqual({
+    location: expect.any(String),
+    unit: expect.stringMatching(/^(celsius|fahrenheit)$/),
+    days: expect.any(Number),
+  });
+  expect(text).not.toBe("");
+});
+
+test("generateText calls tools five times over responses, then ends with text", async () => {
+  vi.spyOn(Math, "random").mockReturnValue(0);
+  const provider = createOpenAI({
+    baseURL: "http://localhost/v1",
+    apiKey: "x",
+    fetch: async (input, init) => app.request(input, init),
+  });
+  const inputs: unknown[] = [];
+  const result = await generateText({
+    model: provider("lorem"),
+    tools: {
+      weather: tool({
+        description: "Get the weather in a location",
+        inputSchema: z.object({
+          location: z.string(),
+          unit: z.enum(["celsius", "fahrenheit"]),
+          days: z.number().int().min(1).max(7),
+        }),
+        execute: async (input) => {
+          inputs.push(input);
+          return { temperature: 21 };
+        },
+      }),
+    },
+    stopWhen: isStepCount(20),
+    prompt: "What is the weather in Tbilisi?",
+  });
+  vi.restoreAllMocks();
+  expect(inputs).toHaveLength(5);
+  expect(result.text).not.toBe("");
 });
