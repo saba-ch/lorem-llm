@@ -4,7 +4,7 @@ Lorem ipsum for LLMs: a mock endpoint that speaks the OpenAI and Anthropic wire 
 
 ## Knobs
 
-Each knob is a request header, a flag of the command and a field of the config file. A header wins over a flag, a flag over the config file, the config file over the default.
+Each knob is a request header, a flag of the command, a field of the config file and a slider on the page. A header wins over a flag, a flag over the config file, the config file over the default.
 
 | Header | Flag | Default | What it does |
 | --- | --- | --- | --- |
@@ -32,4 +32,10 @@ On start the command reads `lorem-llm.json` from the folder it is started in, an
 }
 ```
 
-`port` is the port the server listens on. The other fields are the knobs above; the seed is not in the file. A field left out keeps its default. A flag is not written to the file.
+`port` is the port the server listens on. The other fields are the knobs above; the seed is not in the file. A field left out keeps its default. A flag is not written to the file. Moving a slider on the page saves the values in use, including any set by a flag.
+
+## Page
+
+The server has a page at `http://localhost:4010/` with a slider for each of `speed`, `length`, `delay`, `tools` and `errors`. Moving a slider changes the next reply and saves the five values to `lorem-llm.json`.
+
+From a checkout, build the page once with `pnpm build` before `pnpm start`.

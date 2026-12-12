@@ -1,14 +1,16 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { serve } from "@hono/node-server";
+import { Hono } from "hono";
 import { app } from "./app";
+import { config } from "./config";
 import { defaults } from "./knobs";
 
 if (!existsSync("lorem-llm.json")) {
   writeFileSync("lorem-llm.json", JSON.stringify({ port: 4010, ...defaults }, null, 2));
 }
-const { port = 4010, ...config } = JSON.parse(readFileSync("lorem-llm.json", "utf8"));
-Object.assign(defaults, config);
+const { port = 4010, ...fields } = JSON.parse(readFileSync("lorem-llm.json", "utf8"));
+Object.assign(defaults, fields);
 
 const { values } = parseArgs({
   options: {
@@ -27,6 +29,7 @@ if (values.tools) defaults.tools = Number(values.tools);
 if (values.errors) defaults.errors = Number(values.errors);
 if (values.seed) defaults.seed = Number(values.seed);
 
-serve({ fetch: app.fetch, port, hostname: "127.0.0.1" }, (info) => {
+const server = new Hono().route("/", app).route("/", config);
+serve({ fetch: server.fetch, port, hostname: "127.0.0.1" }, (info) => {
   console.log(`Listening on http://localhost:${info.port}`);
 });
