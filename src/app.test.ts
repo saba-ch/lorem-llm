@@ -372,19 +372,18 @@ test("the same x-mock-seed gives the same text, another seed another text", asyn
     apiKey: "x",
     fetch: async (input, init) => app.request(input, init),
   });
-  const body = {
-    model: "lorem",
-    messages: [{ role: "user" as const, content: "Hello" }],
-  };
-  const first = await client.chat.completions.create(body, {
-    headers: { "x-mock-seed": "42" },
-  });
-  const second = await client.chat.completions.create(body, {
-    headers: { "x-mock-seed": "42" },
-  });
-  const third = await client.chat.completions.create(body, {
-    headers: { "x-mock-seed": "43" },
-  });
+  const first = await client.chat.completions.create(
+    { model: "lorem", messages: [{ role: "user", content: "Hello" }] },
+    { headers: { "x-mock-seed": "42" } },
+  );
+  const second = await client.chat.completions.create(
+    { model: "lorem", messages: [{ role: "user", content: "Hello" }] },
+    { headers: { "x-mock-seed": "42" } },
+  );
+  const third = await client.chat.completions.create(
+    { model: "lorem", messages: [{ role: "user", content: "Hello" }] },
+    { headers: { "x-mock-seed": "43" } },
+  );
   expect(second.choices[0].message.content).toBe(first.choices[0].message.content);
   expect(third.choices[0].message.content).not.toBe(first.choices[0].message.content);
 });
@@ -395,12 +394,12 @@ test("the same x-mock-seed gives the same tool call", async () => {
     defaultHeaders: { "x-mock-tools": "1", "x-mock-seed": "42" },
     fetch: async (input, init) => app.request(input, init),
   });
-  const body = {
+  const body: OpenAI.ChatCompletionCreateParamsNonStreaming = {
     model: "lorem",
-    messages: [{ role: "user" as const, content: "What is the weather in Tbilisi?" }],
+    messages: [{ role: "user", content: "What is the weather in Tbilisi?" }],
     tools: [
       {
-        type: "function" as const,
+        type: "function",
         function: {
           name: "weather",
           parameters: {
@@ -410,8 +409,8 @@ test("the same x-mock-seed gives the same tool call", async () => {
           },
         },
       },
-      { type: "function" as const, function: { name: "time" } },
-      { type: "function" as const, function: { name: "news" } },
+      { type: "function", function: { name: "time" } },
+      { type: "function", function: { name: "news" } },
     ],
   };
   const first = await client.chat.completions.create(body);
@@ -457,22 +456,20 @@ test("x-mock-errors 1 fails chat.completions.create with a 429 or a 500", async 
     defaultHeaders: { "x-mock-errors": "1" },
     fetch: async (input, init) => app.request(input, init),
   });
-  const body = {
-    model: "lorem",
-    messages: [{ role: "user" as const, content: "Hello" }],
-  };
-  const limited = client.chat.completions.create(body, {
-    headers: { "x-mock-seed": "2" },
-  });
+  const limited = client.chat.completions.create(
+    { model: "lorem", messages: [{ role: "user", content: "Hello" }] },
+    { headers: { "x-mock-seed": "2" } },
+  );
   await expect(limited).rejects.toBeInstanceOf(OpenAI.RateLimitError);
   await expect(limited).rejects.toMatchObject({
     status: 429,
     type: "requests",
     code: "rate_limit_exceeded",
   });
-  const failed = client.chat.completions.create(body, {
-    headers: { "x-mock-seed": "1" },
-  });
+  const failed = client.chat.completions.create(
+    { model: "lorem", messages: [{ role: "user", content: "Hello" }] },
+    { headers: { "x-mock-seed": "1" } },
+  );
   await expect(failed).rejects.toBeInstanceOf(OpenAI.InternalServerError);
   await expect(failed).rejects.toMatchObject({ status: 500, type: "server_error" });
 });
@@ -503,18 +500,19 @@ test("x-mock-errors 1 fails messages.create with a 429 or a 500", async () => {
     defaultHeaders: { "x-mock-errors": "1" },
     fetch: async (input, init) => app.request(input, init),
   });
-  const body = {
-    model: "lorem",
-    max_tokens: 1024,
-    messages: [{ role: "user" as const, content: "Hello" }],
-  };
-  const limited = client.messages.create(body, { headers: { "x-mock-seed": "2" } });
+  const limited = client.messages.create(
+    { model: "lorem", max_tokens: 1024, messages: [{ role: "user", content: "Hello" }] },
+    { headers: { "x-mock-seed": "2" } },
+  );
   await expect(limited).rejects.toBeInstanceOf(Anthropic.RateLimitError);
   await expect(limited).rejects.toMatchObject({
     status: 429,
     error: { type: "error", error: { type: "rate_limit_error" } },
   });
-  const failed = client.messages.create(body, { headers: { "x-mock-seed": "1" } });
+  const failed = client.messages.create(
+    { model: "lorem", max_tokens: 1024, messages: [{ role: "user", content: "Hello" }] },
+    { headers: { "x-mock-seed": "1" } },
+  );
   await expect(failed).rejects.toBeInstanceOf(Anthropic.InternalServerError);
   await expect(failed).rejects.toMatchObject({
     status: 500,

@@ -15,4 +15,4 @@ Each knob is a request header and a flag of the command. A flag sets the default
 | `x-mock-errors` | `--errors` | `0` | How often, from 0 to 1, a request fails: a 429, a 500 or a stream cut halfway |
 | `x-mock-seed` | `--seed` | none | The same seed gives the same reply |
 
-After five tool calls in the messages the reply is always text, so an agent loop ends.
+After five tool rounds in the messages the reply is always text, so an agent loop ends.
