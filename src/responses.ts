@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
+import type { ErrorObject } from "openai/resources/shared";
 import type {
   Response,
   ResponseCreateParams,
@@ -8,9 +9,10 @@ import type {
   ResponseOutputText,
   ResponseStreamEvent,
 } from "openai/resources/responses/responses";
+import { knobs } from "./knobs";
 import { reply } from "./reply";
 
-export const responses = new Hono().post("/v1/responses", async (c) => {
+export const responses = new Hono().post("/v1/responses", knobs, async (c) => {
   const body = await c.req.json<ResponseCreateParams>();
   const tools = body.tools ?? [];
   const functions = tools.filter((tool) => tool.type === "function");
@@ -20,7 +22,38 @@ export const responses = new Hono().post("/v1/responses", async (c) => {
   }));
   const input = Array.isArray(body.input) ? body.input : [];
   const rounds = input.filter((item) => item.type === "function_call");
-  const result = reply({ tools: schemas, rounds: rounds.length });
+  const result = reply({
+    tools: schemas,
+    rounds: rounds.length,
+    stream: body.stream,
+    knobs: c.var.knobs,
+  });
+  if (result.status === 429) {
+    return c.json(
+      {
+        error: {
+          message: "Rate limit reached for requests",
+          type: "requests",
+          param: null,
+          code: "rate_limit_exceeded",
+        },
+      } satisfies { error: ErrorObject },
+      429,
+    );
+  }
+  if (result.status === 500) {
+    return c.json(
+      {
+        error: {
+          message: "The server had an error while processing your request",
+          type: "server_error",
+          param: null,
+          code: null,
+        },
+      } satisfies { error: ErrorObject },
+      500,
+    );
+  }
   const input_tokens = Math.ceil(JSON.stringify(body.input).length / 4);
   const response = {
     id: `resp_${crypto.randomUUID()}`,
@@ -101,6 +134,8 @@ export const responses = new Hono().post("/v1/responses", async (c) => {
               delta,
             } satisfies ResponseStreamEvent),
           });
+          if (result.cut && index + 1 >= fragments.length / 2) return;
+          await stream.sleep(1000 / c.var.knobs.speed);
         }
         await stream.writeSSE({
           event: "response.function_call_arguments.done",
@@ -210,6 +245,8 @@ export const responses = new Hono().post("/v1/responses", async (c) => {
             logprobs: [],
           } satisfies ResponseStreamEvent),
         });
+        if (result.cut && index + 1 >= deltas.length / 2) return;
+        await stream.sleep(1000 / c.var.knobs.speed);
       }
       await stream.writeSSE({
         event: "response.output_text.done",
